@@ -3,7 +3,8 @@ version: 1.0
 description: Domain Controller deployment workflow
 
 input:
-  - name
+  - server_name
+  - domain_name
 
 tasks:
   cleanup_git_repo:
@@ -70,7 +71,7 @@ tasks:
   rename_computer:
     action: core.winrm_ps_cmd
     input:
-      cmd: 'Rename-Computer -NewName "windc01" -Force -Restart'
+      cmd: "Rename-Computer -NewName <% ctx().server_name %> -Force -Restart"
       host: <% ctx().ip_address %>
       scheme: http
       timeout: 600
@@ -97,7 +98,7 @@ tasks:
       cmd: |
         [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]'Tls12';
         Invoke-WebRequest -Uri https://github.com/saltstack/salt-bootstrap/releases/latest/download/bootstrap-salt.ps1 -OutFile "$env:TEMP\bootstrap-salt.ps1";
-        Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force; & "$env:TEMP\bootstrap-salt.ps1" -Master 192.168.128.103 -Minion windc01
+        Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force; & "$env:TEMP\bootstrap-salt.ps1" -Master 192.168.128.107 -Minion <% ctx().server_name %>
       host: <% ctx().ip_address %>
       scheme: http
       timeout: 600
@@ -121,6 +122,6 @@ tasks:
   configure_domain_controller:
     action: salt.local_state.sls
     input:
-      target: windc01
+      target: <% ctx().server_name %>
       args: [ad_dc]
       timeout: 900

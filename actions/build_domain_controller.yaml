@@ -5,7 +5,11 @@ runner_type: orquesta
 entry_point: workflows/build_domain_controller.yaml
 enabled: true
 parameters:
+  server_name:
+    required: true
+    type: string
+    default: windc01
   domain_name:
     required: true
     type: string
-    default: Lakshmi
+    default: demo.net
