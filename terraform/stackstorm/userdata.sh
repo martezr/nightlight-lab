@@ -33,12 +33,12 @@ apt:
 
   primary:
     - arches: [default]
-      uri: http://10.0.0.78:8080/packages/ubuntu/
+      uri: http://10.0.0.173:8080/packages/ubuntu/
       suite: jammy
 
   security:
     - arches: [default]
-      uri: http://10.0.0.78:8080/packages/ubuntu-security/
+      uri: http://10.0.0.173:8080/packages/ubuntu-security/
       suite: jammy-security
   sources:
     hashicorp:
