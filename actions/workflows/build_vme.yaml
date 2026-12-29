@@ -3,7 +3,7 @@ version: 1.0
 description: VME deployment workflow
 
 input:
-  - name
+  - vme_version
 
 tasks:
   cleanup_git_repo:

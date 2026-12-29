@@ -10,7 +10,6 @@ data "nightlight_subnet" "compute" {
   name = "compute"
 }
 
-
 output "ip_addresses" {
   value = nightlight_instance.nutanix.guest_ip_addresses
 }
@@ -22,7 +21,7 @@ resource "nightlight_instance" "nutanix" {
   name           = "nutanix01"
   cpu_cores      = 8
   cpu_sockets    = 2
-  memory_mb      = 32768
+  memory_mb      = 49512
   datastore_id   = "defaultdatastore"
   site_id        = data.nightlight_site.example.id
   wait_for_guest = false
@@ -64,14 +63,6 @@ resource "nightlight_instance" "nutanix" {
       boot_order   = 5
       bridge_name  = data.nightlight_site.example.bridges[0]
       subnet_id    = data.nightlight_subnet.management.id
-      model        = "e1000"
-      connected    = true
-    },
-    {
-      index_number = 1
-      boot_order   = 6
-      bridge_name  = data.nightlight_site.example.bridges[0]
-      subnet_id    = data.nightlight_subnet.compute.id
       model        = "e1000"
       connected    = true
     }

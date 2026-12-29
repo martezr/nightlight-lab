@@ -21,7 +21,7 @@ provider "nightlight" {
 provider "openstack" {
   user_name   = "admin"
   tenant_name = "admin"
-  password    = "Password123#"
+  password    = var.ssh_password
   auth_url    = "http://192.168.128.250:5000/v3"
   region      = "RegionOne"
 }

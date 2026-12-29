@@ -8,7 +8,7 @@ resource "openstack_identity_user_v3" "user_1" {
   default_project_id                    = openstack_identity_project_v3.rmsproject.id
   name                                  = "rmsmigration"
   description                           = "A user"
-  password                              = "Password123#"
+  password                              = var.ssh_password
   ignore_change_password_upon_first_use = true
   multi_factor_auth_enabled             = false
   extra = {

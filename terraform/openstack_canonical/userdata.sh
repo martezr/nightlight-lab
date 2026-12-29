@@ -10,7 +10,7 @@ disable_root: false
 
 users:
   - default
-  - name: mreed
+  - name: ${ssh_username}
     groups: [sudo, wheel]
     shell: /bin/bash
     lock_passwd: false
@@ -20,10 +20,10 @@ chpasswd:
   expire: false
   users:
     - name: root
-      password: Password123#
+      password: ${ssh_password}
       type: text
-    - name: mreed
-      password: Password123#
+    - name: ${ssh_username}
+      password: ${ssh_password}
       type: text
 
 ssh_pwauth: true

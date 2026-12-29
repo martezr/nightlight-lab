@@ -25,6 +25,8 @@ resource "nightlight_instance" "openstackkolla" {
   user_data = templatefile("${path.module}/userdata.sh", {
     hostname = "openstackkolla01"
     fqdn     = "openstackkolla01.rmslab.net"
+    ssh_username = var.ssh_username
+    ssh_password = var.ssh_password
   })
   site_id       = data.nightlight_site.example.id
   instance_type = "virtualmachine"
@@ -67,8 +69,8 @@ resource "nightlight_instance" "openstackkolla" {
   # Define the connection parameters for the provisioner
   connection {
     type     = "ssh"
-    user     = "mreed"
-    password = "Password123#"
+    user     =  var.ssh_username
+    password = var.ssh_password
     host     = self.primary_ip_address
   }
 
@@ -79,15 +81,15 @@ resource "nightlight_instance" "openstackkolla" {
       fqdn       = "openstackkolla01.rmslab.net"
       ip_address = self.primary_ip_address
     })
-    destination = "/home/mreed/openstackbootstrap.sh"
+    destination = "/home/${var.ssh_username}/openstackbootstrap.sh"
   }
 
   # Step 2: Run shell commands over the established SSH tunnel
   provisioner "remote-exec" {
     inline = [
       "sudo apt-get update -y",
-      "sudo chmod +x /home/mreed/openstackbootstrap.sh",
-      "sudo /home/mreed/openstackbootstrap.sh"
+      "sudo chmod +x /home/${var.ssh_username}/openstackbootstrap.sh",
+      "sudo /home/${var.ssh_username}/openstackbootstrap.sh"
     ]
   }
 }

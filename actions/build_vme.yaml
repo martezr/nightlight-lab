@@ -1,11 +1,16 @@
 ---
 name: build_vme
-description: A workflow demonstrating how to rollback and retry.
+description: Deploy an HPE Morpheus VM Essentials environment.
 runner_type: orquesta
 entry_point: workflows/build_vme.yaml
 enabled: true
 parameters:
   vme_version:
+    type: "string"
+    description: "The target deployment environment."
     required: true
-    type: string
-    default: 9.0.0
+    default: 9.0.1
+    enum:
+      - 9.0.0
+      - 8.1.2
+      - 8.1.0

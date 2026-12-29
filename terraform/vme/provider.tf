@@ -6,13 +6,13 @@ terraform {
     }
     hpe = {
       source  = "HPE/hpe"
-      version = ">= 1.5.0"
+      version = ">= 1.6.0"
     }
   }
 }
 
 provider "nightlight" {
-  endpoint = "http://10.0.0.239"
+  endpoint = "http://10.0.0.240"
   username = "root"
   password = "nightlight"
 }
@@ -22,7 +22,7 @@ provider "hpe" {
   morpheus {
     url      = "https://${local.vmemanager}"
     username = "rmadmin"
-    password = "Password123#"
+    password = var.ssh_password
     insecure = true
   }
 }

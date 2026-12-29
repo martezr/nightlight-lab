@@ -11,7 +11,7 @@ ssh_pwauth: true
 
 users:
   - default
-  - name: mreed
+  - name: ${ssh_username}
     groups: [sudo, wheel]
     shell: /bin/bash
     lock_passwd: false
@@ -21,10 +21,10 @@ chpasswd:
   expire: false
   users:
     - name: root
-      password: Password123#
+      password: ${ssh_password}
       type: text
-    - name: mreed
-      password: Password123#
+    - name: ${ssh_username}
+      password: ${ssh_password}
       type: text
 
 # Update and upgrade packages on first boot
@@ -37,6 +37,7 @@ packages:
   - e2fsprogs
   - dosfstools
   - qemu-img
+  - golang
 
 write_files:
   # 1. Block cloud-init from overwriting network settings on future boots
@@ -60,7 +61,7 @@ write_files:
               - {{ds.meta_data.local_ipv4 }}/24
             routes:
               - to: default
-                via: 192.168.128.1
+                via: {{ds.meta_data.gateway}}
               - to: 169.254.0.0/16
                 scope: link
             nameservers:
@@ -73,6 +74,7 @@ runcmd:
   - [ netplan, apply ]
   - sleep 15
   - sh -c 'curl -fsSL http://169.254.169.253/install-agent.sh | sh'
+#  - sh -c 'curl -fsSL "http://10.0.0.168:8090/install.sh?mode=cluster&interval=15s&server=http://10.0.0.168:8090&tag=role=web" | sh'
 
 network:
   version: 2
@@ -80,11 +82,11 @@ network:
     enp1s0: # Replace with your interface name
       dhcp4: false
       addresses: [{{ds.meta_data.local_ipv4 }}/24]
-      gateway4: 192.168.128.1 # Note: modern Netplan uses 'routes'
+      gateway4: {{ds.meta_data.gateway}} # Note: modern Netplan uses 'routes'
       nameservers:
         addresses: [4.2.2.2]
       routes:
         - to: 169.254.0.0/16
           scope: link
         - to: default
-          via: 192.168.128.1
+          via: {{ds.meta_data.gateway}}

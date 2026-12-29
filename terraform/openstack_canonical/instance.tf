@@ -28,6 +28,8 @@ resource "nightlight_instance" "openstack" {
   user_data = templatefile("${path.module}/userdata.sh", {
     hostname = "openstack01"
     fqdn     = "openstack01.rmslab.net"
+    ssh_username = var.ssh_username
+    ssh_password = var.ssh_password
   })
   site_id       = data.nightlight_site.example.id
   instance_type = "virtualmachine"
@@ -70,15 +72,15 @@ resource "nightlight_instance" "openstack" {
   # Define the connection parameters for the provisioner
   connection {
     type     = "ssh"
-    user     = "mreed"
-    password = "Password123#"
+    user     = var.ssh_username
+    password = var.ssh_password
     host     = nightlight_instance.openstack.guest_ip_addresses[0]
   }
 
   # Step 1: Upload the manifest.yaml file to the remote instance
   provisioner "file" {
     source      = "${path.module}/manifest.yaml"
-    destination = "/home/mreed/manifest.yaml"
+    destination = "/home/${var.ssh_username}/manifest.yaml"
   }
 
   # Step 2: Run shell commands over the established SSH tunnel
@@ -87,7 +89,7 @@ resource "nightlight_instance" "openstack" {
       "sudo apt-get update -y",
       "for i in 1 2 3 4 5; do sudo snap install openstack --channel 2024.1/stable && break; echo \"Snap install attempt $i failed, retrying in 30s...\"; sleep 30; done",
       "/snap/bin/sunbeam prepare-node-script --bootstrap | bash -x",
-      "sg snap_daemon -c '/snap/bin/sunbeam cluster bootstrap --manifest /home/mreed/manifest.yaml 2>&1 || (sudo journalctl -u snap.openstack.* --no-pager -n 100; exit 1)'"
+      "sg snap_daemon -c '/snap/bin/sunbeam cluster bootstrap --manifest /home/${var.ssh_username}/manifest.yaml 2>&1 || (sudo journalctl -u snap.openstack.* --no-pager -n 100; exit 1)'"
     ]
   }
 

@@ -28,16 +28,16 @@ chpasswd:
 
 ssh_pwauth: true
 
-apt:
-  preserve_sources_list: false
+# apt:
+#   preserve_sources_list: false
 
-  primary:
-    - arches: [default]
-      uri: http://10.0.0.173:8080/packages/ubuntu/
+#   primary:
+#     - arches: [default]
+#       uri: http://10.0.0.168:8080/packages/ubuntu/
 
-  security:
-    - arches: [default]
-      uri: http://10.0.0.173:8080/packages/ubuntu-security/
+#   security:
+#     - arches: [default]
+#       uri: http://10.0.0.168:8080/packages/ubuntu-security/
 
 # Update and upgrade packages on first boot
 package_update: true
@@ -70,7 +70,7 @@ write_files:
       network:
         version: 2
         ethernets:
-          ens1:
+          enp1s0:
             dhcp4: false
             addresses:
               - {{ds.meta_data.local_ipv4 }}/24
@@ -95,7 +95,7 @@ runcmd:
 network:
   version: 2
   ethernets:
-    ens1:
+    enp1s0:
       dhcp4: false
       addresses: [{{ds.meta_data.local_ipv4 }}/24]
       gateway4: {{ ds.meta_data.network.interfaces.macs[ds.meta_data.mac]['gateway-ipv4'] }}

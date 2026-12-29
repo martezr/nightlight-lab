@@ -1,0 +1,46 @@
+# ── Replicated array: DC2 → DC3 ───────────────────────────────────────────
+# Replication runs between single-controller servers only, so the
+# dual-controller arrays in storage_arrays.tf can't take part. DC2 and DC3
+# each get a single-controller replication array instead, managed from the
+# DC's management network and on the DC's storage fabrics.
+#
+# The appliances replicate (DRBD) over their management networks, which
+# reach each other through the dci-mgmt overlay on the backbone. Dallas to
+# Phoenix is about 30 ms round trip, so the pair is async: a write completes
+# at DC2 and is sent on to DC3. Switchover and failover are run from the UI
+# or the API; the replication's `primary` shows which side serves the volume.
+
+locals {
+  replication_dcs = toset(["dc2", "dc3"])
+}
+
+resource "nightlight_storage_server" "replica" {
+  for_each = local.replication_dcs
+
+  name                = "${each.key}-repl"
+  site_id             = nightlight_site.dc[each.key].id
+  subnet_id           = nightlight_subnet.dc["${each.key}-management"].id
+  storage_network_ids = [nightlight_storage_network.dc[each.key].id]
+}
+
+# The replicated volume on each array. DC3's copy is overwritten by the
+# initial sync, so it must stay unused (no shares or LUNs).
+resource "nightlight_storage_volume" "replica" {
+  for_each = local.replication_dcs
+
+  server_id = nightlight_storage_server.replica[each.key].id
+  name      = "dr-data"
+  size_gb   = 5
+}
+
+resource "nightlight_storage_replication" "dc2_dc3" {
+  name             = "dc2-dc3-dr-data"
+  mode             = "async"
+  source_server_id = nightlight_storage_server.replica["dc2"].id
+  source_volume_id = nightlight_storage_volume.replica["dc2"].id
+  target_server_id = nightlight_storage_server.replica["dc3"].id
+  target_volume_id = nightlight_storage_volume.replica["dc3"].id
+
+  # Replication traffic crosses the DCs' management networks.
+  depends_on = [nightlight_overlay.dci_mgmt]
+}

@@ -1,33 +1,35 @@
 # Look up an image by name and deploy an instance from it.
 data "nightlight_image" "rocky9" {
-  name = "rocky9"
+  name = "Rocky Linux 9"
 }
 
-data "nightlight_site" "example" {
-  name = "us-east-1"
+data "nightlight_site" "dcsite" {
+  name = "DC1-Ashburn"
 }
 
 data "nightlight_subnet" "management" {
-  name = "management"
+  name = "dc1-management"
 }
 
-data "nightlight_subnet" "compute" {
-  name = "compute"
+data "nightlight_switch" "leaf_switch" {
+  name = "${data.nightlight_site.dcsite.name} Leaf 1"
 }
 
 resource "nightlight_instance" "rocky9builder" {
-  name         = "rocky9builder"
-  description  = "Rocky Linux 9 Builder"
-  cpu_cores    = 8
-  cpu_sockets  = 2
-  memory_mb    = 32768
-  datastore_id = "defaultdatastore"
+  name           = "rocky9builder"
+  description    = "Rocky Linux 9 Builder"
+  cpu_cores      = 8
+  cpu_sockets    = 2
+  memory_mb      = 16384
+  datastore_id   = "defaultdatastore"
   wait_for_guest = true
   user_data = templatefile("${path.module}/userdata.sh", {
     hostname = "rocky9builder"
     fqdn     = "rocky9builder.rmslab.net"
+    ssh_username = var.ssh_username
+    ssh_password = var.ssh_password
   })
-  site_id       = data.nightlight_site.example.id
+  site_id       = data.nightlight_site.dcsite.id
   instance_type = "virtualmachine"
   storage_disks = [
     {
@@ -44,36 +46,19 @@ resource "nightlight_instance" "rocky9builder" {
     {
       index_number = 0
       boot_order   = 2
-      bridge_name  = data.nightlight_site.example.bridges[0]
+      bridge_name  = data.nightlight_switch.leaf_switch.bridge_name
       subnet_id    = data.nightlight_subnet.management.id
       model        = "virtio"
       connected    = true
     }
   ]
-#   # Define the connection parameters for the provisioner
-#   connection {
-#     type     = "ssh"
-#     user     = "mreed"
-#     password = "Password123#"
-#     host     = self.primary_ip_address
-#   }
 
-#   # Step 1: Upload the manifest.yaml file to the remote instance
-#   provisioner "file" {
-#     content = templatefile("${path.module}/openstackbootstrap.sh", {
-#       hostname   = "openstackkolla01"
-#       fqdn       = "openstackkolla01.rmslab.net"
-#       ip_address = self.primary_ip_address
-#     })
-#     destination = "/home/mreed/openstackbootstrap.sh"
-#   }
-
-#   # Step 2: Run shell commands over the established SSH tunnel
-#   provisioner "remote-exec" {
-#     inline = [
-#       "sudo apt-get update -y",
-#       "sudo chmod +x /home/mreed/openstackbootstrap.sh",
-#       "sudo /home/mreed/openstackbootstrap.sh"
-#     ]
-#   }
+  lighthouse_extension = {
+    enabled    = false
+    server_url = "http://10.0.0.168:8090"
+    mode       = "cluster"
+    tags = {
+      role = "web"
+    }
+  }
 }

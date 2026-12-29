@@ -1,0 +1,303 @@
+## template: jinja
+#cloud-config
+# Ubuntu (Subiquity) autoinstall config for the HPE HVM 26.04 installer ISO.
+#
+# Stored in the instance's Nightlight `user_data` field and served by the
+# EC2-style metadata service at http://169.254.169.254/latest/user-data. The
+# installer is pointed at it from GRUB via the boot commands in instance.tf
+# (`autoinstall ci.ds=Ec2`). Keep the two header lines first and in this
+# order: cloud-init renders the Jinja expressions (instance metadata, as the
+# old userdata.sh did) before Subiquity reads the config. Don't write Jinja
+# delimiters (double braces, brace-percent, brace-hash) anywhere else, even
+# in comments.
+#
+# Based on /var/log/installer/autoinstall-user-data from a manual HVM 26.04
+# install. Supplying this config replaces the HPE installer's own, so the
+# HPE first-boot steps in user-data.runcmd below must be kept in sync with
+# the ISO.
+#
+# Template note: a literal shell "$" followed by "{" must be written "$$" + "{".
+autoinstall:
+  version: 1
+  shutdown: reboot
+  locale: en_US.UTF-8
+  timezone: America/Denver
+  keyboard:
+    layout: us
+    toggle: null
+    variant: ''
+  refresh-installer:
+    update: false
+  source:
+    id: ubuntu-server-minimal
+    search_drivers: false
+  kernel:
+    package: linux-generic
+  codecs:
+    install: false
+  drivers:
+    install: false
+  oem:
+    install: auto
+  updates: security
+  apt:
+    disable_components: []
+    fallback: offline-install
+    geoip: false
+    preserve_sources_list: true
+    mirror-selection:
+      primary:
+        - country-mirror
+        - arches: [amd64, arm64, i386]
+          uri: http://archive.ubuntu.com/ubuntu/
+        - arches: [armhf, powerpc, ppc64el, riscv64, s390x]
+          uri: http://ports.ubuntu.com/ubuntu-ports
+    security:
+      - arches: [amd64, arm64, i386]
+        uri: http://security.ubuntu.com/ubuntu/
+      - arches: [armhf, powerpc, ppc64el, riscv64, s390x]
+        uri: http://ports.ubuntu.com/ubuntu-ports
+    update: false
+    upgrade: false
+  # Same result as the manual install (single ext4 root on the first disk)
+  # without hard-coding partition sizes.
+  storage:
+    layout:
+      name: direct
+  ssh:
+    install-server: true
+    allow-pw: true
+    authorized-keys: []
+
+  # Static management network, same shape as the manual install (ens1
+  # static, ens2 RA-only). Subiquity applies it to the installer and writes
+  # it to the installed system, where configure_mgmt_ip.sh runs against it on
+  # first boot. Address and gateway are the instance's reserved values from
+  # Nightlight metadata (same expressions as the old userdata.sh; /24 as
+  # there and in the manual install).
+  #
+  # Kernel names depend on the NIC model and PCI placement (enp1s0 for a PCIe
+  # NIC, ens<slot> for one on the PCI bridge), so the management NIC is
+  # matched by the MAC Nightlight assigned it and renamed ens1. The ens1 name
+  # is what configure_mgmt_ip.sh builds vs0 (hvmbr0) on and what the cluster's
+  # management_net_interface expects. The late-commands below also write a
+  # systemd .link file so the rename survives hvmcli rewriting netplan.
+  network:
+    version: 2
+    ethernets:
+      ens1:
+        match:
+          macaddress: "{{ ds.meta_data.mac }}"
+        set-name: ens1
+        accept-ra: true
+        addresses:
+          - "{{ ds.meta_data.local_ipv4 }}/24"
+        dhcp6: true
+        nameservers:
+          addresses: [4.2.2.2]
+          search: []
+        routes:
+          - to: default
+            via: "{{ ds.meta_data.network.interfaces.macs[ds.meta_data.mac]['gateway-ipv4'] }}"
+          - to: 169.254.0.0/16
+            scope: link
+      ens2:
+        accept-ra: true
+        optional: true
+
+  late-commands:
+    # The installer copies kernel args typed after GRUB's "---" into the
+    # installed system. Strip the ones the boot commands add, or cloud-init on
+    # the installed system follows ci.ds=Ec2, re-reads this whole document as
+    # user-data, and skips the user-data section below (HPE steps, agent).
+    - |
+      for f in /target/etc/default/grub /target/etc/default/grub.d/*.cfg; do
+        # Run twice: adjacent matches share the space between them.
+        [ -f "$f" ] && sed -i -E 's/(^|[ "])(ci\.ds=Ec2|autoinstall)([ "]|$)/\1\3/g; s/(^|[ "])(ci\.ds=Ec2|autoinstall)([ "]|$)/\1\3/g' "$f"
+      done
+      curtin in-target --target=/target -- update-grub
+    # Inputs for the HPE first-boot scripts: configure_mgmt_ip.sh reads the
+    # management network from 00-installer-config.yaml (with yq) and builds
+    # the vs0 virtual switch via hvmcli; configure_node.sh takes DNS and the
+    # host name from installer-config. (See tigpas-ai/Morpheus-HVM-Autoinstaller,
+    # docs/how-it-works.md.) The stock ISO's user-data has no late-commands,
+    # so HPE's installer writes these itself from its screens; if it does so
+    # here too, keep its files and only fill in what's missing. The fallback
+    # netplan is the one the installer wrote from the static `network:`
+    # section above.
+    - |
+      set -e
+      CFG=/target/opt/HPE/installer-config
+      mkdir -p "$CFG"
+      if [ -s "$CFG/00-installer-config.yaml" ]; then
+        echo "installer-config: keeping installer-written 00-installer-config.yaml"
+      else
+        SRC=$(ls /target/etc/netplan/*.yaml 2>/dev/null | head -n 1)
+        [ -n "$SRC" ] || { echo "ERROR: no netplan file in /target/etc/netplan" >&2; exit 1; }
+        cp "$SRC" "$CFG/00-installer-config.yaml"
+        echo "installer-config: wrote 00-installer-config.yaml from $SRC"
+      fi
+      chmod 600 "$CFG/00-installer-config.yaml"
+      if [ -s "$CFG/hostname" ]; then
+        echo "installer-config: keeping installer-written hostname ($(cat "$CFG/hostname"))"
+      else
+        echo "${hostname}" > "$CFG/hostname"
+        echo "installer-config: wrote hostname ${hostname}"
+      fi
+    # Pin the management NIC's name independently of netplan: hvmcli
+    # rewrites the netplan config when it builds vs0, which would drop the
+    # set-name above and let the NIC revert to its kernel name on reboot.
+    - |
+      mkdir -p /target/etc/systemd/network
+      printf '[Match]\nMACAddress=%s\n\n[Link]\nName=ens1\n' "{{ ds.meta_data.mac }}" \
+        > /target/etc/systemd/network/10-nightlight-mgmt.link
+      curtin in-target --target=/target -- update-initramfs -u
+    - echo 'mreed ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/mreed
+    - chmod 440 /target/etc/sudoers.d/mreed
+
+  # cloud-config applied on the installed system's first boot. With this
+  # section present the autoinstall `identity` section isn't needed.
+  user-data:
+    hostname: ${hostname}
+    fqdn: ${fqdn}
+    disable_root: false
+    users:
+      - name: ${ssh_username}
+        groups: [adm, sudo]
+        shell: /bin/bash
+        lock_passwd: false
+    chpasswd:
+      expire: false
+      users:
+        - name: root
+          password: ${ssh_password}
+          type: text
+        - name: ${ssh_username}
+          password: ${ssh_password}
+          type: text
+    ssh_pwauth: true
+    # The HPE steps below change the kernel command line, so reboot once
+    # cloud-init finishes (as the stock installer does).
+    power_state:
+      condition: true
+      mode: reboot
+    # One-shot unit that installs the Nightlight guest agent on the boot
+    # *after* the HPE reboot. It's only enabled (not started) at the end of
+    # runcmd, so it doesn't run on first boot, and the ConditionPathExists
+    # makes it a no-op once the agent is installed. Terraform waits for the
+    # agent to report "ready" before SSHing in, so it never connects
+    # mid-reboot.
+    #
+    # hvmcli moves the management IP to the vs0 switch and rewrites netplan
+    # without the 169.254.0.0/16 link route the Nightlight metadata service
+    # (169.254.169.254 / .253) needs, so nightlight-metadata-route restores it
+    # on every boot, ahead of the agent installer and the agent.
+    write_files:
+      - path: /usr/local/sbin/nightlight-metadata-route.sh
+        owner: root:root
+        permissions: '0755'
+        content: |
+          #!/bin/sh
+          # Put 169.254.0.0/16 on-link on whichever interface holds the
+          # default route (vs0 once hvmcli has configured the node).
+          for i in $(seq 1 60); do
+            dev=$(ip -4 route show default | awk '{print $5; exit}')
+            [ -n "$dev" ] && break
+            sleep 2
+          done
+          [ -n "$dev" ] || exit 0
+          ip route replace 169.254.0.0/16 dev "$dev" scope link
+      - path: /etc/systemd/system/nightlight-metadata-route.service
+        owner: root:root
+        permissions: '0644'
+        content: |
+          [Unit]
+          Description=Route to the Nightlight metadata service
+          Wants=network-online.target
+          After=network-online.target
+          Before=nightlight-agent-install.service nightlight-agent.service
+
+          [Service]
+          Type=oneshot
+          RemainAfterExit=yes
+          ExecStart=/usr/local/sbin/nightlight-metadata-route.sh
+
+          [Install]
+          WantedBy=multi-user.target
+      - path: /etc/systemd/system/nightlight-agent-install.service
+        owner: root:root
+        permissions: '0644'
+        content: |
+          [Unit]
+          Description=Install Nightlight guest agent (after HPE first-boot reboot)
+          Wants=network-online.target nightlight-metadata-route.service
+          After=network-online.target nightlight-metadata-route.service
+          ConditionPathExists=!/usr/local/bin/nightlight-agent
+
+          [Service]
+          Type=oneshot
+          ExecStart=/bin/sh -c 'curl -fsSL --retry 30 --retry-delay 5 --retry-all-errors http://169.254.169.253/install-agent.sh | sh'
+
+          [Install]
+          WantedBy=multi-user.target
+    runcmd:
+      # --- HPE HVM first-boot steps (from the stock installer) ---
+      - rm -rf /etc/apt/sources.list.d/ubuntu.sources
+      - rm -rf /etc/apt/sources.list.d/ubuntu.sources.curtin.orig
+      - bash /root/postcommand.sh > /var/log/postcommand.log 2>&1
+      - apt autoremove -y > /dev/null 2>&1
+      - mv /var/log/apt/term.log /var/log/apt/term.log.bak
+      - mv /var/log/apt/history.log /var/log/apt/history.log.bak
+      - truncate -s 0 /var/log/apt/term.log /var/log/apt/history.log
+      - chown root:adm /var/log/apt/term.log
+      - dpkg -i /opt/HPE/hvmcli/hvmcli.deb
+      - rm -rf /opt/HPE/hvmcli
+      - bash /usr/local/sbin/configure_mgmt_ip.sh
+      - bash /usr/local/sbin/configure_node.sh
+      - systemctl reset-failed > /dev/null 2>&1
+      - rm -rf /root/postcommand.sh > /dev/null 2>&1
+      - rm -rf /home/glipadmin/ > /dev/null 2>&1
+      - rm -rf /var/log/unattended-upgrades > /dev/null 2>&1
+      - |
+        bash -c '
+          VENDOR=$(grep -m1 "vendor_id" /proc/cpuinfo)
+          [[ "$VENDOR" == *"GenuineIntel"* ]] && iommu_opt="iommu=pt intel_iommu=on"
+          [[ "$VENDOR" == *"AuthenticAMD"* ]] && iommu_opt="iommu=pt amd_iommu=on"
+          hugepage_opt="default_hugepagesz=2M hugepagesz=1G hugepagesz=2M hugepages=0"
+          cmdline="$${iommu_opt:+$iommu_opt }$hugepage_opt"
+          sed -i "s/^GRUB_CMDLINE_LINUX=.*/GRUB_CMDLINE_LINUX=\"$cmdline\"/" /etc/default/grub && update-grub
+        ' > /dev/null 2>&1
+      - |
+        bash -c '
+          private_repo="https://update1.linux.hpe.com/repo/hpevme/zion-private-ubuntu/"
+          file_path="/etc/apt/sources.list.d/hpe-ubuntu.sources"
+          sig_key="/etc/apt/keyrings/zion_repo_public.key"
+          echo -e "Types: deb\nURIs: $private_repo\nSuites: pulp\nComponents: upload\nCheck-Valid-Until: False\nTrusted: True\nsigned-by: $sig_key\n\n" > "$file_path"
+        '
+      - |
+        bash -c '
+          update_repo="https://update1.linux.hpe.com/repo/hpevme/zion-os-updates-prod/ubuntu2604-os-updates/"
+          file_path="/etc/apt/sources.list.d/hpe-ubuntu.sources"
+          sig_key="/etc/apt/keyrings/zion_repo_public.key"
+          echo -e "Types: deb\nURIs: $update_repo\nSuites: resolute-updates\nComponents: main\nCheck-Valid-Until: False\nTrusted: True\nsigned-by: $sig_key\n" >> "$file_path"
+        '
+      # --- Fixes for HPE HVM 9.1.0-1 (from tigpas-ai/Morpheus-HVM-Autoinstaller,
+      # docs/fixes-9.1.0-1.md); both are no-ops when not needed ---
+      # Repair Postfix ownership/permissions.
+      - bash -c 'if command -v postfix > /dev/null; then postfix check; postfix set-permissions; fi'
+      # The HPE repo key ships ASCII-armored; apt's signed-by needs it binary.
+      - |
+        bash -c '
+          key="/etc/apt/keyrings/zion_repo_public.key"
+          if [ -f "$key" ] && grep -q "BEGIN PGP PUBLIC KEY BLOCK" "$key"; then
+            tmp=$(mktemp)
+            gpg --dearmor < "$key" > "$tmp"
+            install -m 0644 "$tmp" "$key"
+            rm -f "$tmp"
+          fi
+        '
+      # --- Nightlight guest agent ---
+      # Arm the metadata route and the one-shot agent installer (see
+      # write_files) for the next boot.
+      - systemctl daemon-reload
+      - systemctl enable nightlight-metadata-route.service nightlight-agent-install.service
