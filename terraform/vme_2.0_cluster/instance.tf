@@ -302,6 +302,8 @@ resource "terraform_data" "vme_bootstrap" {
       hostname   = "vme01"
       fqdn       = "vme01.rmslab.net"
       ip_address = nightlight_instance.vme.primary_ip_address
+      ssh_username = var.ssh_username
+      ssh_password = var.ssh_password
     })
     destination = "/home/${var.ssh_username}/bootstrap.sh"
   }
