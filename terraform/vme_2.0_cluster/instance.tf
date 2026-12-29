@@ -131,6 +131,8 @@ resource "nightlight_instance" "vme_cluster_nodes" {
   user_data = templatefile("${path.module}/autoinstall.yaml.tftpl", {
     hostname = "vme0${count.index + 2}"
     fqdn     = "vme0${count.index + 2}.rmslab.net"
+    ssh_username = var.ssh_username
+    ssh_password = var.ssh_password
   })
   wait_for_guest = false
   site_id        = data.nightlight_site.dcsite.id
