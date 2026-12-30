@@ -15,3 +15,9 @@ variable "subnet" {
   type        = string
   default     = "dc1-management"
 }
+
+variable "lighthouse_url" {
+  description = "Lighthouse server URL. The VMs install the agent from it, so it must be reachable from them as well as from Terraform."
+  type        = string
+  default     = "http://192.168.3.215"
+}

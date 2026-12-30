@@ -44,9 +44,9 @@ output "ip_addresses" {
 resource "nightlight_instance" "hyperv" {
   count               = var.instance_count
   name                = format("%s%02d", var.instance_name_prefix, count.index + 1)
-  cpu_cores           = 4
+  cpu_cores           = 8
   cpu_sockets         = 2
-  memory_mb           = 8192
+  memory_mb           = 16384
   datastore_id        = "defaultdatastore"
   site_id             = data.nightlight_site.dcsite.id
   wait_for_guest      = true
@@ -82,7 +82,7 @@ resource "nightlight_instance" "hyperv" {
       boot_order   = 3
       bridge_name  = data.nightlight_switch.leaf_switch.bridge_name
       subnet_id    = data.nightlight_subnet.management.id
-      bond_group   = "bond0"
+//      bond_group   = "bond0"
       model        = "virtio"
       connected    = true
     },
