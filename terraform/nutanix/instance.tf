@@ -1,18 +1,19 @@
-data "nightlight_site" "example" {
-  name = "us-east-1"
+data "nightlight_site" "dcsite" {
+  name = var.site
 }
 
 data "nightlight_subnet" "management" {
-  name = "management"
+  name = var.subnet
 }
 
-data "nightlight_subnet" "compute" {
-  name = "compute"
+data "nightlight_switch" "leaf_switch" {
+  name = "${var.site} Leaf 1"
 }
 
 output "ip_addresses" {
   value = nightlight_instance.nutanix.guest_ip_addresses
 }
+
 data "nightlight_image" "nutanix_iso" {
   name = "phoenix.x86_64-fnd_5.6.1_patch-aos_6.8.1_ga.iso"
 }
@@ -23,7 +24,7 @@ resource "nightlight_instance" "nutanix" {
   cpu_sockets    = 2
   memory_mb      = 49512
   datastore_id   = "defaultdatastore"
-  site_id        = data.nightlight_site.example.id
+  site_id        = data.nightlight_site.dcsite.id
   wait_for_guest = false
   instance_type  = "virtualmachine"
   cdroms = [{
@@ -61,7 +62,7 @@ resource "nightlight_instance" "nutanix" {
     {
       index_number = 0
       boot_order   = 5
-      bridge_name  = data.nightlight_site.example.bridges[0]
+      bridge_name  = data.nightlight_switch.leaf_switch.bridge_name
       subnet_id    = data.nightlight_subnet.management.id
       model        = "e1000"
       connected    = true
@@ -97,7 +98,7 @@ resource "nightlight_instance_boot_commands" "nutanix" {
     },
     // Enter the controller vm IP address
     {
-      keys           = "192.168.128.201",
+      keys           = "${var.cvm_ip_address}",
       pause_after_ms = 5000
     },
     // Tab to subnet mask
@@ -107,7 +108,7 @@ resource "nightlight_instance_boot_commands" "nutanix" {
     },
     // Enter the subnet mask
     {
-      keys           = "255.255.255.0",
+      keys           = "${var.cvm_subnet_mask}",
       pause_after_ms = 5000
     },
     // Tab to gateway
@@ -117,7 +118,7 @@ resource "nightlight_instance_boot_commands" "nutanix" {
     },
     // Enter the gateway
     {
-      keys           = "192.168.128.1",
+      keys           = "${var.cvm_gateway}",
       pause_after_ms = 5000
     },
     {
@@ -182,7 +183,7 @@ resource "nightlight_instance_boot_commands" "nutanix" {
       pause_after_ms = 5000
     },
     {
-      keys           = "ssh nutanix@192.168.128.201",
+      keys           = "ssh nutanix@${var.cvm_ip_address}",
       pause_after_ms = 5000
     },
     {
@@ -206,7 +207,7 @@ resource "nightlight_instance_boot_commands" "nutanix" {
       pause_after_ms = 5000
     },
     {
-      keys           = "cluster -s 192.168.128.201 --redundancy_factor=1 create",
+      keys           = "cluster -s ${var.cvm_ip_address} --redundancy_factor=1 create",
       pause_after_ms = 5000
     },
     {
