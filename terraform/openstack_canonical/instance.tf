@@ -96,11 +96,12 @@ resource "nightlight_instance" "openstack" {
   # Step 2: Run shell commands over the established SSH tunnel
   provisioner "remote-exec" {
     inline = [
+      "set -e",
       "sudo apt-get update -y",
       "for i in 1 2 3 4 5; do sudo snap install openstack --channel 2024.1/stable && break; echo \"Snap install attempt $i failed, retrying in 30s...\"; sleep 30; done",
+      "snap list openstack", # stops here if all 5 attempts failed
       "/snap/bin/sunbeam prepare-node-script --bootstrap | bash -x",
-      "sg snap_daemon -c '/snap/bin/sunbeam cluster bootstrap --manifest /home/${var.ssh_username}/manifest.yaml 2>&1 || (sudo journalctl -u snap.openstack.* --no-pager -n 100; exit 1)'"
+      "sg snap_daemon -c '/snap/bin/sunbeam cluster bootstrap --manifest /home/${var.ssh_username}/manifest.yaml --accept-defaults 2>&1 || (sudo journalctl -u \"snap.openstack.*\" --no-pager -n 100; exit 1)'"
     ]
   }
-
 }
