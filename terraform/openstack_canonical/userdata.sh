@@ -84,10 +84,15 @@ write_files:
 
 
 runcmd:
-  # 3. Apply the changes immediately during the initial boot sequence
+  # 3. Drop the netplan file cloud-init generated from metadata. With two NICs it
+  #    adds a source rule that sends traffic from the primary IP out of the second
+  #    NIC (table 101), so 169.254.169.253 can't be reached.
+  - rm -f /etc/netplan/50-cloud-init.yaml
   - [ netplan, apply ]
+  - while ip rule del table 101 2>/dev/null; do true; done
   - sleep 15
-  - sh -c 'curl -fsSL http://169.254.169.253/install-agent.sh | sh'
+  # 4. Install the guest agent, retrying while the network settles
+  - curl -fsSL --retry 10 --retry-delay 5 --retry-all-errors --connect-timeout 5 http://169.254.169.253/install-agent.sh -o /tmp/install-agent.sh && sh /tmp/install-agent.sh
 
 network:
   version: 2
