@@ -8,7 +8,7 @@ terraform {
 }
 
 provider "nightlight" {
-  endpoint = "http://10.0.0.239"
+  endpoint = "https://10.0.0.240"
   username = "root"
   password = "nightlight"
 }

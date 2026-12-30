@@ -28,16 +28,16 @@ chpasswd:
 
 ssh_pwauth: true
 
-apt:
-  preserve_sources_list: false
+# apt:
+#   preserve_sources_list: false
 
-  primary:
-    - arches: [default]
-      uri: http://10.0.0.78:8080/packages/ubuntu/
+#   primary:
+#     - arches: [default]
+#       uri: http://10.0.0.78:8080/packages/ubuntu/
 
-  security:
-    - arches: [default]
-      uri: http://10.0.0.78:8080/packages/ubuntu-security/
+#   security:
+#     - arches: [default]
+#       uri: http://10.0.0.78:8080/packages/ubuntu-security/
 
 # Update and upgrade packages on first boot
 package_update: true
@@ -75,7 +75,7 @@ write_files:
               - {{ds.meta_data.local_ipv4 }}/24
             routes:
               - to: default
-                via: 192.168.128.1
+                via: {{ds.meta_data.gateway}}
               - to: 169.254.0.0/16
                 scope: link
             nameservers:
@@ -95,11 +95,11 @@ network:
     enp1s0: # Replace with your interface name
       dhcp4: false
       addresses: [{{ds.meta_data.local_ipv4 }}/24]
-      gateway4: 192.168.128.1 # Note: modern Netplan uses 'routes'
+      gateway4: {{ds.meta_data.gateway}} # Note: modern Netplan uses 'routes'
       nameservers:
         addresses: [4.2.2.2]
       routes:
         - to: 169.254.0.0/16
           scope: link
         - to: default
-          via: 192.168.128.1
+          via: {{ds.meta_data.gateway}}
