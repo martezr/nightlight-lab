@@ -2,7 +2,7 @@ core:
   config:
     bootstrap:
       # Management networks shared by hosts
-      management_cidr: 192.168.128.0/24
+      management_cidr: 10.10.1.0/24
       # Example:
       # management_cidr: 192.168.29.0/24
 
@@ -15,7 +15,7 @@ core:
     # Example:
     # region: RegionOne
     k8s-addons:
-      loadbalancer: 192.168.128.210-192.168.128.219
+      loadbalancer: 10.10.1.210-10.10.1.219
 
     proxy:
       proxy_required: false
@@ -26,11 +26,11 @@ core:
         nics:
           openstack01.rmslab.net: enp2s0
         # CIDR of OpenStack external network
-        cidr: 192.168.129.0/24
+        cidr: 192.168.110.0/24
         # IP address of default gateway for external network
-        gateway: 192.168.129.1
+        gateway: 192.168.110.1
         # External network's allocation range
-        range: 192.168.129.201-192.168.129.210
+        range: 192.168.110.201-192.168.110.210
         # Network type for access to external network
         network_type: flat
 
